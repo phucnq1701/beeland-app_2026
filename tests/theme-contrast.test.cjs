@@ -41,3 +41,9 @@ test("primary button is distinguishable on showcase navy (non-text 3:1)", () => 
 test("brand orange is never used as the primary action colour", () => {
   assert.notEqual(colors.primary, colors.brand);
 });
+
+test("bảng hàng: chữ trắng trên màu tiêu đề trục / dòng chi tiết đạt 4.5:1, nhãn tầng đạt 4.5:1", () => {
+  const fp = colors.floorPlan;
+  for (const bg of [...fp.axisPalette, fp.axisNone, fp.detailHead, fp.detail]) assert.ok(ratio(fp.axisText, bg) >= 4.5, `trắng trên ${bg}`);
+  assert.ok(ratio(fp.floorText, fp.floorBg) >= 4.5, "nhãn tầng");
+});

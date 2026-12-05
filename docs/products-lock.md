@@ -10,6 +10,7 @@
 | Chi tiết căn (giá, Lock căn, Tạo booking) | `app/product/[id].tsx` + `components/product/PriceBreakdown.tsx`, `ImageCarousel.tsx` |
 | Căn đã lock / chi tiết lock (đếm ngược, Tạo booking). Danh sách kiểu bo tròn: header/ô tìm/chip `soft`, card bo `radius.xxl` + bóng nhẹ, icon tròn nền theo trạng thái; hết hạn chỉ hiện badge (không lặp chữ "Hết hạn"), chân card: giờ lock + nút ›. Chi tiết lock cùng kiểu chi tiết sản phẩm (ảnh + khối nội dung trồi lên, ô đếm ngược/hết hạn dạng viên) | `app/locked-units.tsx`, `app/locked/[id].tsx` |
 | Sơ đồ phân lô (WebView) | `app/diagram/[mada].tsx` |
+| Tab **Lưới** dạng BẢNG HÀNG (2026-12-05, mẫu map.c-a.vn — cùng luật web `components/FloorPlan/bangHang.ts`, docs-claude mục BANG-HANG): cột tầng cố định trái (tầng nhỏ ở trên, nền vàng nhạt), cột = trục; mỗi khối tầng cùng cấu hình trục có dòng **Trục** (số trục + loại căn, màu theo loại căn — `colors.floorPlan.axisPalette` quay vòng theo thứ tự loại căn); bấm "Trục" mở DT.TT / H.BC / L.CĂN / VIEW (VIEW gộp ô trục liền nhau cùng view) cho mọi khối. Khối mới khi loại căn / DT / hướng / view của một trục đổi (so từng thuộc tính, trống = khớp). Ô liền nhau kẻ trắng, màu trạng thái như cũ; chip **Giá (triệu) / Đơn giá/m² / Mã căn** ở đầu màn (giá chỉ căn Mở bán = `webUnitStatus` available). Lựa chọn chữ ô + mở trục nhớ trên máy (AsyncStorage `products.grid.*`). Căn chưa xếp tầng / vị trí vẫn ở cuối (chip mã căn). Bảng sát mép: chế độ Lưới lề màn `space.sm` (thay `xl`), thẻ khu lề `space.xs` (user 05-12). Tab Tổng quan không đổi | `components/product/BlockGrid.tsx`, `lib/bangHang.ts`, `app/products.tsx` |
 
 ## Dữ liệu (bộ API riêng, `services/SanPhamApi.ts` + map `lib/nvSanPham.ts`, test `tests/nv-san-pham.test.cjs`)
 
@@ -18,7 +19,7 @@
 | Dự án (dùng chung cho mọi ô chọn dự án) | `ProjectService.getProjects` → `DuAnApi.list` | `fn_nv_app_du_an_list` (= `fn_da_project_list`, chỉ dự án đang áp dụng, kèm ảnh); MaDA = `ma_da_code`, thiếu thì uuid |
 | Danh sách sản phẩm (màn Sản phẩm, chọn căn ở Phiếu tính giá) | `ProductService.getProducts` → `SanPhamApi.list` | `fn_nv_app_san_pham_list` (= `fn_bds_product_list`: dự án, khu, trạng thái, loại, từ khoá, trang) |
 | Ô lọc khu + danh mục trạng thái (màu theo công ty) | `ProductService.getKhuVuc`, `FilterService.getStatusSP` | `fn_nv_app_san_pham_bo_loc` |
-| Lưới / Tổng quan khu → tầng → căn | `PriceServices.getBlock` → `SanPhamApi.grid` | `fn_nv_app_so_do` |
+| Lưới / Tổng quan khu → tầng → căn | `PriceServices.getBlock` → `SanPhamApi.grid` | `fn_nv_app_so_do` (từ 05-12 trả thêm `dien_tich_thong_thuy`, `dg_gom_vat`, `don_gia_da_vat`, `loai_can`, `huong_bc`, `view` cho bảng hàng; API cũ thiếu ⇒ tiêu đề chỉ số trục; 05-12 tối thêm `bg_tong_gom_vat`, `bg_don_gia_gom_vat`, `bg_ten` = giá bảng giá đang áp dụng, cùng lõi chi tiết căn — ô Giá / Đơn giá ưu tiên giá này, không có thì giá trên căn) |
 | Chi tiết căn + ảnh + giá đang áp dụng + phiếu lock + quyền Lock / Booking / Lập phiếu tính giá | `SanPhamApi.detail` (`loadProductDetail`, `getDetailProducts`, `getBannerProduct`, `PriceServices.getActivePriceForProduct`) | `fn_nv_app_san_pham_chi_tiet` (1 lời gọi; giá = lõi `get_active_price_for_product`) |
 | Realtime | `subscribeTableChanges` (`services/realtimeHub.ts`): UPDATE `bds_products` lọc `ma_ctdk=eq.<uuid công ty>` – như web `useProductStatusRealtime` (`app/products.tsx`) | `lib/productRealtime.rowToRealtimeChange` → `applyRealtimeChange` (khớp căn theo `MaSP`, sự kiện cũ theo `MaVT`); danh sách đổi MaTT/TenTT/ColorTT |
 
@@ -78,3 +79,9 @@ migration `20261014121500_da_project_scope_agency`, `20261014100000_bds_product_
   `app_agency_product_ids` / `fn_bds_product_list` (đối tượng web) – chưa làm, chờ quyết định.
 - Sơ đồ tổng quan web chưa lọc đại lý theo giỏ (app đã lọc) – spec 0.2 #11. Dữ liệu giỏ có dòng nhân viên là id đại lý – spec 0.2 #12.
 - Màn chi tiết căn đã lock (`app/locked/[id].tsx`) ảnh đầu trang vẫn cao 320, chưa giảm 2/3 như chi tiết sản phẩm / dự án.
+
+## Bảng hàng (tab Lưới) — cách back lại
+
+Đổi 2026-12-05 (sếp gửi mẫu map.c-a.vn, user chốt BH1–BH11 như web). Quay lại lưới cũ: revert commit "BANG-HANG" của app
+(BlockGrid / bangHang / products / theme / test / docs). SP `fn_nv_app_so_do` chỉ thêm trường nên không cần quay lại cùng.
+Dữ liệu thử: công ty kvg, dự án "[TEST] Bảng hàng KVG Sky" (`_wt/kvg_demo/kvg_05_bang_hang.py`, `--xoa` để xoá).

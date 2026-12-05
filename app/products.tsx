@@ -25,6 +25,7 @@ import {
   AppHeader,
   BottomSheet,
   Button,
+  Chip,
   EmptyState,
   IconButton,
   Screen,
@@ -37,6 +38,8 @@ import {
 import { SummaryKey } from "@/lib/productOverview";
 import { applyRealtimeChange, resolveCatalogStatus, rowToRealtimeChange, unitStatusOf } from "@/lib/productRealtime";
 import { colors, space } from "@/theme";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { CELL_VALUE_OPTIONS, isCellValueMode, type CellValueMode } from "@/lib/bangHang";
 import { ProductService } from "@/services/ProductService";
 import { ProjectService } from "@/services/ProjectService";
 import { FilterService } from "@/services/FilterService";
@@ -81,6 +84,25 @@ export default function ProductsScreen({
   const [viewMode, setViewMode] = useState<ViewMode>(view === "overview" ? "overview" : "list");
   const [filterExpanded, setFilterExpanded] = useState<boolean>(false);
   const [legendOpen, setLegendOpen] = useState<boolean>(false);
+  // BẢNG HÀNG (tab Lưới, 2026-12-05): chữ trong ô + mở chi tiết trục — người xem tự chọn, nhớ trên máy (như web localStorage)
+  const [cellValueMode, setCellValueMode] = useState<CellValueMode>("price");
+  const [axisExpanded, setAxisExpanded] = useState<boolean>(false);
+  useEffect(() => {
+    void AsyncStorage.multiGet([GRID_VALUE_KEY, GRID_EXPAND_KEY]).then(([[, mode], [, exp]]) => {
+      if (isCellValueMode(mode)) setCellValueMode(mode);
+      if (exp === "1") setAxisExpanded(true);
+    }).catch(() => undefined);
+  }, []);
+  const changeCellValueMode = useCallback((v: CellValueMode) => {
+    setCellValueMode(v);
+    void AsyncStorage.setItem(GRID_VALUE_KEY, v).catch(() => undefined);
+  }, []);
+  const toggleAxisExpanded = useCallback(() => {
+    setAxisExpanded((v) => {
+      void AsyncStorage.setItem(GRID_EXPAND_KEY, v ? "0" : "1").catch(() => undefined);
+      return !v;
+    });
+  }, []);
   const [selectedOverviewStatus, setSelectedOverviewStatus] = useState<SummaryKey>("all");
   const router = useRouter();
   const toast = useToast();
@@ -678,6 +700,14 @@ export default function ProductsScreen({
             { value: "overview", label: "Tổng quan" },
           ]}
         />
+        {/* Lưới dạng bảng hàng: chọn chữ trong ô (giá / đơn giá chỉ căn Mở bán; mã căn mọi căn) */}
+        {viewMode === "grid" ? (
+          <View style={styles.valueModes}>
+            {CELL_VALUE_OPTIONS.map((o) => (
+              <Chip key={o.value} variant="soft" label={o.label} selected={cellValueMode === o.value} onPress={() => changeCellValueMode(o.value)} />
+            ))}
+          </View>
+        ) : null}
         {/* Số căn theo bộ lọc (gồm cả căn chưa xếp tầng — Tổng quan chỉ đếm căn trên sơ đồ), như "3 dự án" ở màn Dự án */}
         {viewMode === "list" && listTotal != null && !loading ? (
           <Text variant="caption" color="textSecondary">
@@ -788,7 +818,7 @@ export default function ProductsScreen({
             contentContainerStyle={bottomPad}
           >
             {listHeader}
-            <View style={styles.body}>
+            <View style={[styles.body, viewMode === "grid" ? styles.bodyGrid : null]}>
               {viewMode === "grid" ? (
                 dataGrid?.length ? (
                   dataGrid.map((block) => (
@@ -798,6 +828,9 @@ export default function ProductsScreen({
                       localChange={localChange}
                       handlePressProduct={handlePressProduct}
                       getHexColor={getHexColor}
+                      valueMode={cellValueMode}
+                      expanded={axisExpanded}
+                      onToggleExpanded={toggleAxisExpanded}
                     />
                   ))
                 ) : (
@@ -833,6 +866,9 @@ export default function ProductsScreen({
   );
 }
 
+const GRID_VALUE_KEY = "products.grid.cellValueMode";
+const GRID_EXPAND_KEY = "products.grid.axisExpanded";
+
 function Separator() {
   return <View style={styles.separator} />;
 }
@@ -846,7 +882,10 @@ const styles = StyleSheet.create({
     paddingBottom: space.lg,
   },
   headerStack: { gap: space.lg },
+  valueModes: { flexDirection: "row", gap: space.sm },
   body: { paddingHorizontal: space.xl, paddingTop: space.sm, gap: space.md },
+  // Lưới bảng hàng: lề màn 8 (thay 20) để xem được nhiều trục hơn
+  bodyGrid: { paddingHorizontal: space.sm },
   separator: { height: space.sm + 2 },
   footer: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: space.sm, paddingVertical: space.lg },
   legendRow: {
