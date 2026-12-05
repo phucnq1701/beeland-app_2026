@@ -238,6 +238,7 @@ export function productImages(anh: any): string[] {
 
 /**
  * fn_nv_app_so_do ⇒ dạng lưới cũ: [{ maKhu, tenKhu, location:[{maVT,tenVT}], floor:[{maTang,tenTang,detailFloor:[]}] }]
+ * (ô căn có thêm DTThongThuy / DGGomVAT / DonGiaDaVAT / TenLoaiCanHo / TenHuongBC / TenView cho bảng hàng — lib/bangHang.ts)
  * Khu theo thứ tự xuất hiện; tầng theo thứ tự danh mục tầng (mã tầng), tầng ngoài danh mục xếp theo tên.
  */
 export function buildGrid(r: any) {
@@ -266,6 +267,13 @@ export function buildGrid(r: any) {
       MauNen: c.mau_nen || c.tt_mau || "",
       TenTT: c.tt_ten || "",
       ColorTT: c.tt_mau || "",
+      // BẢNG HÀNG (2026-12-05): tiêu đề trục + ô đơn giá m² (fn_nv_app_so_do trả từ 05-12; API cũ thiếu ⇒ null, tiêu đề chỉ số trục)
+      DTThongThuy: c.dien_tich_thong_thuy ?? null,
+      DGGomVAT: c.dg_gom_vat ?? null,
+      DonGiaDaVAT: c.don_gia_da_vat ?? null,
+      TenLoaiCanHo: c.loai_can || "",
+      TenHuongBC: c.huong_bc || "",
+      TenView: c.view || "",
     };
     // Thiếu tầng / vị trí (hoặc vị trí không có trong danh mục) ⇒ không đặt được vào ô ⇒ nhóm "Chưa xếp" (trước đây thành hàng "null" toàn ô khoá)
     if (c.ma_tang == null || c.vi_tri == null || !vtId.has(String(c.vi_tri).toLowerCase())) {

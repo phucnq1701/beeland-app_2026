@@ -53,6 +53,21 @@ export const colors = {
   frostedActive: 'rgba(255, 255, 255, 0.6)',
   skeleton: '#EEF1F5',
 
+  /**
+   * Sơ đồ dạng BẢNG HÀNG (tab Lưới, 2026-12-05 — cùng màu web `components/FloorPlan`): tiêu đề trục tô theo loại căn
+   * (bảng màu quay vòng theo thứ tự loại căn, chữ trắng), dòng chi tiết trục nền xanh lục, nhãn tầng nền vàng nhạt.
+   */
+  floorPlan: {
+    axisPalette: ['#5B3A12', '#0B2F6B', '#7A1D1D', '#111827', '#6B6A10', '#155E63', '#4C1D95', '#9A3412', '#334155', '#14532D'] as const,
+    axisNone: '#475569',
+    axisText: '#FFFFFF',
+    detailHead: '#047857',
+    detail: '#047857',
+    floorBg: '#FFFBEB',
+    floorText: '#78350F',
+    line: '#FFFFFF',
+  },
+
   showcase: {
     bg: '#16233B',
     surface: '#243556',
@@ -70,6 +85,6 @@ export const colors = {
   },
 } as const;
 
-export type ColorToken = Exclude<keyof typeof colors, 'showcase'>;
+export type ColorToken = Exclude<keyof typeof colors, 'showcase' | 'floorPlan'>;
 
 export default colors;

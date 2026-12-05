@@ -82,6 +82,23 @@ test("sơ đồ: khu theo thứ tự, tầng theo danh mục, tầng lạ xếp 
   assert.equal(u.MauNen, "#f00");
   assert.equal(u.ColorTT, "#f00");
   assert.equal(g[0].floor[2].detailFloor[0].MauNen, "#123");
+  // BẢNG HÀNG: API cũ thiếu thuộc tính ⇒ trống / null
+  assert.equal(u.TenLoaiCanHo, "");
+  assert.equal(u.DTThongThuy, null);
+});
+
+test("buildGrid: ô căn mang thuộc tính bảng hàng (fn_nv_app_so_do 05-12: DT thông thủy, đơn giá gồm VAT, loại căn, hướng BC, view)", () => {
+  const K = uid(70), T = uid(71), V = uid(72);
+  const g = lib.buildGrid({
+    tang: [{ id: T, ma: "21", ten: "21" }],
+    vi_tri: [{ id: V, ma: "vt03", ten: "03" }],
+    can: [{ id: uid(73), ma_sp: "SA-21-03", ky_hieu: "SA-21-03", ma_khu: K, ten_khu: "Tòa Sky A", ma_tang: T, vi_tri: V,
+      tong_gia_gom_vat: 12867000000, dien_tich_thong_thuy: 182.9, dg_gom_vat: 70350000, don_gia_da_vat: 70350000,
+      loai_can: "Duplex", huong_bc: "Đông Nam", view: "Sông" }],
+  });
+  const c = g[0].floor[0].detailFloor[0];
+  deq({ dt: c.DTThongThuy, dg: c.DGGomVAT, dgv: c.DonGiaDaVAT, lc: c.TenLoaiCanHo, h: c.TenHuongBC, v: c.TenView, gia: c.GiaBan },
+    { dt: 182.9, dg: 70350000, dgv: 70350000, lc: "Duplex", h: "Đông Nam", v: "Sông", gia: 12867000000 });
 });
 
 test("buildGrid: mỗi tòa chỉ có cột vị trí mà căn của tòa dùng (giữ thứ tự danh mục); khớp uuid không phân biệt hoa thường", () => {
