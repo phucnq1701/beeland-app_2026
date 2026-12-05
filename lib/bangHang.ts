@@ -6,6 +6,8 @@
  *  - Tầng liền nhau cùng cấu hình trục ⇒ chung khối tiêu đề; so TỪNG thuộc tính, thuộc tính trống coi là khớp.
  *  - Tầng nhỏ ở trên (như web sortFloors).
  *  - Chữ trong ô: Tổng giá gồm VAT (triệu) / Đơn giá gồm VAT/m² (triệu) — chỉ căn Mở bán — hoặc Mã căn (mọi căn).
+ *  - Giá ưu tiên BẢNG GIÁ ĐANG ÁP DỤNG của căn (BgTongGomVAT / BgDonGiaGomVAT — fn_nv_app_so_do, cùng lõi chi tiết căn),
+ *    căn không có trong bảng giá ⇒ giá lưu trên căn (GiaBan / DGGomVAT). Web: services/products/floor-plan-prices.
  * File thuần, không import — test nạp trực tiếp (tests/bang-hang.test.cjs).
  */
 
@@ -124,13 +126,28 @@ export function axisLabel(t: unknown): string {
   return s.length === 1 ? `0${s}` : s;
 }
 
-/** Đơn giá gồm VAT / m²: cột đơn giá của căn, thiếu thì tổng giá ÷ DT thông thủy */
+const pos = (v: unknown): number | null => {
+  const n = Number(v);
+  return v == null || v === '' || !Number.isFinite(n) || n <= 0 ? null : n;
+};
+
+/** Tổng giá gồm VAT của ô: bảng giá đang áp dụng, không có thì giá trên căn */
+export function totalPriceOf(cell: any): number | null {
+  return pos(cell?.BgTongGomVAT) ?? pos(cell?.GiaBan);
+}
+
+/** Đơn giá gồm VAT / m²: bảng giá đang áp dụng (cùng nguồn tổng), không có thì cột đơn giá của căn, thiếu nữa thì tổng ÷ DT thông thủy */
 export function unitPriceOf(cell: any): number | null {
-  const direct = Number(cell?.DGGomVAT ?? cell?.DonGiaDaVAT);
-  if (Number.isFinite(direct) && direct > 0) return direct;
-  const total = Number(cell?.GiaBan);
+  if (pos(cell?.BgTongGomVAT) != null) {
+    const bg = pos(cell?.BgDonGiaGomVAT);
+    if (bg != null) return bg;
+  } else {
+    const direct = pos(cell?.DGGomVAT) ?? pos(cell?.DonGiaDaVAT);
+    if (direct != null) return direct;
+  }
+  const total = totalPriceOf(cell);
   const area = Number(cell?.DTThongThuy);
-  return Number.isFinite(total) && total > 0 && Number.isFinite(area) && area > 0 ? total / area : null;
+  return total != null && Number.isFinite(area) && area > 0 ? total / area : null;
 }
 
 /** Nhóm số kiểu Việt Nam (dấu chấm hàng nghìn) — không dùng toLocaleString (Hermes / Android thiếu ICU cho vi-VN) */
@@ -141,8 +158,8 @@ export function cellValueText(cell: any, mode: CellValueMode, open: boolean): st
   if (mode === 'code') return txt(cell?.KyHieu);
   if (!open) return '';
   if (mode === 'price') {
-    const n = Number(cell?.GiaBan);
-    return Number.isFinite(n) && n > 0 ? groupVi(n / 1_000_000) : '';
+    const n = totalPriceOf(cell);
+    return n != null ? groupVi(n / 1_000_000) : '';
   }
   const dg = unitPriceOf(cell);
   if (!dg) return '';

@@ -56,3 +56,14 @@ test("chữ trong ô: giá triệu / đơn giá m² chỉ căn Mở bán, mã c�
   assert.equal(lib.cellValueText({ GiaBan: null }, "price", true), "");
   assert.ok(lib.isCellValueMode("unitPrice") && !lib.isCellValueMode("x"));
 });
+
+test("giá bảng giá đang áp dụng (fn_nv_app_so_do bg_*) ưu tiên hơn giá trên căn; không có ⇒ giá trên căn", () => {
+  const cell = { KyHieu: "C7-0901", GiaBan: null, DGGomVAT: null, DTThongThuy: 77.69, BgTongGomVAT: 8_752_779_017, BgDonGiaGomVAT: 112_662_878 };
+  assert.equal(lib.cellValueText(cell, "price", true), "8.753");
+  assert.equal(lib.cellValueText(cell, "unitPrice", true), "112,7");
+  // bảng giá thiếu đơn giá ⇒ tổng bảng giá ÷ DT, KHÔNG lấy đơn giá trên căn (khác nguồn)
+  assert.equal(lib.cellValueText({ ...cell, BgDonGiaGomVAT: null, DGGomVAT: 99_000_000 }, "unitPrice", true), "112,7");
+  // không có trong bảng giá ⇒ giá trên căn
+  assert.equal(lib.cellValueText({ GiaBan: 2_675_000_000, BgTongGomVAT: null }, "price", true), "2.675");
+  assert.equal(lib.cellValueText({ GiaBan: null, BgTongGomVAT: null }, "price", true), "");
+});

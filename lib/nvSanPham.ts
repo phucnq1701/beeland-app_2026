@@ -274,6 +274,10 @@ export function buildGrid(r: any) {
       TenLoaiCanHo: c.loai_can || "",
       TenHuongBC: c.huong_bc || "",
       TenView: c.view || "",
+      // BẢNG HÀNG giá (05-12 tối): giá BẢNG GIÁ ĐANG ÁP DỤNG của căn (cùng lõi chi tiết căn); null ⇒ ô dùng giá trên căn
+      BgTongGomVAT: c.bg_tong_gom_vat ?? null,
+      BgDonGiaGomVAT: c.bg_don_gia_gom_vat ?? null,
+      BgTen: c.bg_ten || "",
     };
     // Thiếu tầng / vị trí (hoặc vị trí không có trong danh mục) ⇒ không đặt được vào ô ⇒ nhóm "Chưa xếp" (trước đây thành hàng "null" toàn ô khoá)
     if (c.ma_tang == null || c.vi_tri == null || !vtId.has(String(c.vi_tri).toLowerCase())) {
