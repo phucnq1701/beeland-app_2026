@@ -94,12 +94,13 @@ test("buildGrid: ô căn mang thuộc tính bảng hàng (fn_nv_app_so_do 05-12:
     vi_tri: [{ id: V, ma: "vt03", ten: "03" }],
     can: [{ id: uid(73), ma_sp: "SA-21-03", ky_hieu: "SA-21-03", ma_khu: K, ten_khu: "Tòa Sky A", ma_tang: T, vi_tri: V,
       tong_gia_gom_vat: 12867000000, dien_tich_thong_thuy: 182.9, dg_gom_vat: 70350000, don_gia_da_vat: 70350000,
-      loai_can: "Duplex", huong_bc: "Đông Nam", view: "Sông", bg_tong_gom_vat: 13000000000, bg_don_gia_gom_vat: 71000000, bg_ten: "BG 1" }],
+      loai_can: "Duplex", huong_bc: "Đông Nam", view: "Sông", bg_tong_gom_vat: 13000000000, bg_don_gia_gom_vat: 71000000, bg_ten: "BG 1", so_pn: "4 PN" }],
   });
   const c = g[0].floor[0].detailFloor[0];
   deq({ dt: c.DTThongThuy, dg: c.DGGomVAT, dgv: c.DonGiaDaVAT, lc: c.TenLoaiCanHo, h: c.TenHuongBC, v: c.TenView, gia: c.GiaBan },
     { dt: 182.9, dg: 70350000, dgv: 70350000, lc: "Duplex", h: "Đông Nam", v: "Sông", gia: 12867000000 });
   deq({ t: c.BgTongGomVAT, d: c.BgDonGiaGomVAT, n: c.BgTen }, { t: 13000000000, d: 71000000, n: "BG 1" });
+  assert.equal(c.TenLoaiPN, "4 PN");
 });
 
 test("buildGrid: mỗi tòa chỉ có cột vị trí mà căn của tòa dùng (giữ thứ tự danh mục); khớp uuid không phân biệt hoa thường", () => {

@@ -1,9 +1,9 @@
 /**
  * BẢNG HÀNG (2026-12-05, sếp gửi mẫu map.c-a.vn) — lưới căn tab "Lưới" dạng bảng hàng, CÙNG LUẬT với web
  * (web `src/components/FloorPlan/bangHang.ts`, docs-claude/09-decisions.md mục BANG-HANG):
- *  - Cột = trục (vị trí); tiêu đề trục ghi số trục + loại căn, tô màu theo loại căn (bảng màu cố định theo thứ tự xuất hiện).
- *  - Bấm "Trục" mở DT.TT / H.BC / L.CĂN / VIEW (VIEW gộp ô các trục liền nhau cùng view).
- *  - Tầng liền nhau cùng cấu hình trục ⇒ chung khối tiêu đề; so TỪNG thuộc tính, thuộc tính trống coi là khớp.
+ *  - Cột = trục (vị trí); tiêu đề trục ghi số trục + SỐ PN (danh mục Số PN), tô màu theo số PN (bảng màu cố định theo thứ tự xuất hiện).
+ *  - Bấm "Trục" mở DT.TT / H.BC / SỐ PN / VIEW (VIEW gộp ô các trục liền nhau cùng view).
+ *  - 05-12 tối (sếp): MỘT tiêu đề duy nhất trên cùng, dính khi cuộn; trục đổi thuộc tính giữa các tầng ⇒ lấy giá trị phổ biến nhất.
  *  - Tầng nhỏ ở trên (như web sortFloors).
  *  - Chữ trong ô: Tổng giá gồm VAT (triệu) / Đơn giá gồm VAT/m² (triệu) — chỉ căn Mở bán — hoặc Mã căn (mọi căn).
  *  - Giá ưu tiên BẢNG GIÁ ĐANG ÁP DỤNG của căn (BgTongGomVAT / BgDonGiaGomVAT — fn_nv_app_so_do, cùng lõi chi tiết căn),
@@ -21,11 +21,11 @@ export const CELL_VALUE_OPTIONS: { value: CellValueMode; label: string }[] = [
 
 export const isCellValueMode = (v: unknown): v is CellValueMode => v === 'price' || v === 'unitPrice' || v === 'code';
 
-/** Thuộc tính trục của 1 căn — dùng so khớp khối tiêu đề */
-export type AxisMeta = { loaiCan: string; dt: string; huongBC: string; view: string };
+/** Thuộc tính trục của 1 căn */
+export type AxisMeta = { soPN: string; dt: string; huongBC: string; view: string };
 
-export const EMPTY_META: AxisMeta = { loaiCan: '', dt: '', huongBC: '', view: '' };
-const META_KEYS: (keyof AxisMeta)[] = ['loaiCan', 'dt', 'huongBC', 'view'];
+export const EMPTY_META: AxisMeta = { soPN: '', dt: '', huongBC: '', view: '' };
+const META_KEYS: (keyof AxisMeta)[] = ['soPN', 'dt', 'huongBC', 'view'];
 
 const txt = (v: unknown) => String(v ?? '').trim();
 
@@ -37,44 +37,41 @@ export function fmtArea(v: unknown): string {
   return String(r).replace('.', ',');
 }
 
-/** Ô căn của buildGrid (lib/nvSanPham.ts) → thuộc tính trục */
+/** Ô căn của buildGrid (lib/nvSanPham.ts) → thuộc tính trục; số PN = tên danh mục Số PN (TenLoaiPN) */
 export function axisMetaOf(cell: any): AxisMeta {
   if (!cell) return EMPTY_META;
   return {
-    loaiCan: txt(cell.TenLoaiCanHo),
+    soPN: txt(cell.TenLoaiPN),
     dt: fmtArea(cell.DTThongThuy),
     huongBC: txt(cell.TenHuongBC),
     view: txt(cell.TenView),
   };
 }
 
-const fitsMeta = (a: AxisMeta, b: AxisMeta) => META_KEYS.every((k) => !a[k] || !b[k] || a[k] === b[k]);
-const fillMeta = (head: AxisMeta, m: AxisMeta): AxisMeta => {
-  const out = { ...head };
-  META_KEYS.forEach((k) => {
-    if (!out[k] && m[k]) out[k] = m[k];
+/** Tiêu đề trục DUY NHẤT: từng thuộc tính lấy giá trị (khác trống) nhiều nhất qua các tầng; bằng nhau ⇒ gặp trước (như web headerMetas) */
+export function headerMetas<F>(floors: F[], roomCount: number, metaAt: (floor: F, roomIndex: number) => AxisMeta): AxisMeta[] {
+  return Array.from({ length: roomCount }, (_, i) => {
+    const counts = META_KEYS.map(() => new Map<string, number>());
+    floors.forEach((f) => {
+      const m = metaAt(f, i);
+      META_KEYS.forEach((k, ki) => {
+        if (m[k]) counts[ki].set(m[k], (counts[ki].get(m[k]) ?? 0) + 1);
+      });
+    });
+    const out = { ...EMPTY_META };
+    META_KEYS.forEach((k, ki) => {
+      let best = '';
+      let n = 0;
+      counts[ki].forEach((c, v) => {
+        if (c > n) {
+          best = v;
+          n = c;
+        }
+      });
+      out[k] = best;
+    });
+    return out;
   });
-  return out;
-};
-
-export type HeaderGroup<F> = { metas: AxisMeta[]; floors: F[] };
-
-/** Gom tầng liền nhau thành khối dùng chung 1 tiêu đề trục (giống web buildHeaderGroups). */
-export function buildHeaderGroups<F>(floors: F[], roomCount: number, metaAt: (floor: F, roomIndex: number) => AxisMeta): HeaderGroup<F>[] {
-  const groups: HeaderGroup<F>[] = [];
-  let cur: HeaderGroup<F> | null = null;
-  for (const floor of floors) {
-    const metas = Array.from({ length: roomCount }, (_, i) => metaAt(floor, i));
-    if (cur && metas.every((m, i) => fitsMeta(m, cur!.metas[i]))) {
-      const g: HeaderGroup<F> = cur;
-      g.metas = g.metas.map((head, i) => fillMeta(head, metas[i]));
-      g.floors.push(floor);
-    } else {
-      cur = { metas, floors: [floor] };
-      groups.push(cur);
-    }
-  }
-  return groups;
 }
 
 /** Ô gộp liền nhau cùng giá trị (dòng VIEW) */
@@ -88,8 +85,8 @@ export function mergeRuns(values: string[]): { value: string; span: number }[] {
   return out;
 }
 
-/** loại căn → số thứ tự màu (theo thứ tự xuất hiện; bảng màu ở theme `colors.floorPlan.axisPalette`, quay vòng) */
-export function loaiCanIndex(names: string[]): Map<string, number> {
+/** số PN → số thứ tự màu (theo thứ tự xuất hiện; bảng màu ở theme `colors.floorPlan.axisPalette`, quay vòng) */
+export function valueIndex(names: string[]): Map<string, number> {
   const m = new Map<string, number>();
   names.forEach((n) => {
     const k = txt(n);

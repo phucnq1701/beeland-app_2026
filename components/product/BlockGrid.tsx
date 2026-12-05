@@ -1,23 +1,23 @@
-import React, { memo, useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { memo } from "react";
+import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 
-import { Card, Text } from "@/components/ui";
+import { Text } from "@/components/ui";
 import { statusTextColorOf } from "@/components/utils/statusColor";
 import {
   axisLabel,
   axisMetaOf,
-  buildHeaderGroups,
   cellValueText,
   floorLabel,
-  loaiCanIndex,
+  headerMetas,
   mergeRuns,
   sortFloors,
+  valueIndex,
   type AxisMeta,
   type CellValueMode,
 } from "@/lib/bangHang";
 import { webUnitStatus } from "@/lib/productStatus";
-import { colors, space } from "@/theme";
+import { colors, radius, space } from "@/theme";
 
 /** Kích thước bảng hàng (ô liền nhau, kẻ mảnh trắng) */
 const CELL_W = 56;
@@ -31,66 +31,211 @@ const fp = colors.floorPlan;
 const DETAIL_ROWS: { key: keyof AxisMeta; label: string }[] = [
   { key: "dt", label: "DT.TT" },
   { key: "huongBC", label: "H.BC" },
-  { key: "loaiCan", label: "L.CĂN" },
+  { key: "soPN", label: "SỐ PN" },
 ];
 
 /**
- * Lưới căn của một khu dạng BẢNG HÀNG (2026-12-05, mẫu map.c-a.vn — cùng luật web, lib/bangHang.ts):
- *  - Cột tầng đứng yên bên trái (tầng nhỏ ở trên), phần trục cuộn NGANG; cuộn DỌC do cả trang đảm nhận.
- *  - Mỗi khối tầng cùng cấu hình trục có 1 dòng tiêu đề "Trục" (số trục + loại căn, màu theo loại căn);
- *    bấm "Trục" mở DT.TT / H.BC / L.CĂN / VIEW (mọi khối cùng lúc).
+ * BẢNG HÀNG (2026-12-05, mẫu map.c-a.vn — cùng luật web, lib/bangHang.ts). Đợt 3 (sếp 05-12 tối):
+ *  - MỘT tiêu đề trục trên cùng mỗi tòa (số trục + SỐ PN, màu theo số PN), DÍNH trên khi cuộn dọc:
+ *    màn Sản phẩm đặt <BlockGridHeader> và <BlockGridBody> là con trực tiếp của ScrollView trang (stickyHeaderIndices),
+ *    hai phần cuộn NGANG cùng nhau qua HScrollSync.
+ *  - Cột tầng đứng yên bên trái (tầng nhỏ ở trên); bấm "Trục" mở DT.TT / H.BC / SỐ PN / VIEW.
  *  - Ô: màu trạng thái từ dữ liệu (ColorTT / MauNen); chữ theo `valueMode` (giá / đơn giá chỉ căn Mở bán).
- *  - Ô vừa đổi trạng thái (realtime) được viền nổi bật.
  */
-const BlockGrid = ({
-  block,
+
+/** Dữ liệu vẽ 1 tòa — tính 1 lần mỗi khi lưới đổi (pure) */
+export type PreparedBlock = {
+  key: string;
+  name: string;
+  locations: any[];
+  floors: any[];
+  metas: AxisMeta[];
+  colorIdx: Map<string, number>;
+  unplaced: any[];
+  rawBlock: any;
+};
+
+const cellIn = (floor: any, maVT: any) =>
+  maVT == null ? undefined : (floor.detailFloor || []).find((d: any) => d.MaVT != null && String(d.MaVT) === String(maVT));
+
+export function prepareBlock(block: any): PreparedBlock | null {
+  const rawBlock = block?.rawBlock;
+  if (!rawBlock) return null;
+  const floors = sortFloors((rawBlock.floor || []).map((f: any) => ({ ...f, detailFloor: f.detailFloor || [] })));
+  const locations: any[] = rawBlock.location || [];
+  const metas = headerMetas(floors, locations.length, (floor: any, i: number) => axisMetaOf(cellIn(floor, locations[i]?.maVT)));
+  return {
+    key: String(rawBlock.maKhu),
+    name: block.name,
+    locations,
+    floors,
+    metas,
+    colorIdx: valueIndex(metas.map((m) => m.soPN)),
+    unplaced: rawBlock.unplaced || [],
+    rawBlock,
+  };
+}
+
+/** Đồng bộ cuộn ngang giữa phần tiêu đề (dính) và phần thân của 1 tòa: bên nào đang kéo thì bên kia chạy theo */
+export class HScrollSync {
+  private header: ScrollView | null = null;
+  private body: ScrollView | null = null;
+  private active: "h" | "b" | null = null;
+  private x = 0;
+
+  setRef = (side: "h" | "b") => (r: ScrollView | null) => {
+    if (side === "h") this.header = r;
+    else this.body = r;
+  };
+
+  /** Phần vừa vẽ lại (vd. mở / đóng chi tiết trục) ⇒ về đúng vị trí ngang hiện tại */
+  restore = (side: "h" | "b") => () => {
+    (side === "h" ? this.header : this.body)?.scrollTo({ x: this.x, animated: false });
+  };
+
+  begin = (side: "h" | "b") => () => {
+    this.active = side;
+  };
+
+  end = () => {
+    this.active = null;
+  };
+
+  onScroll = (side: "h" | "b") => (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (this.active !== side) return;
+    this.x = e.nativeEvent.contentOffset.x;
+    (side === "h" ? this.body : this.header)?.scrollTo({ x: this.x, animated: false });
+  };
+
+  props(side: "h" | "b") {
+    return {
+      ref: this.setRef(side),
+      horizontal: true as const,
+      showsHorizontalScrollIndicator: false,
+      scrollEventThrottle: 16,
+      onScroll: this.onScroll(side),
+      onScrollBeginDrag: this.begin(side),
+      onMomentumScrollBegin: this.begin(side),
+      onMomentumScrollEnd: this.end,
+      onContentSizeChange: this.restore(side),
+    };
+  }
+}
+
+/** Phần TIÊU ĐỀ của 1 tòa (tên tòa + dòng Trục + chi tiết khi mở) — đặt làm sticky header của ScrollView trang */
+function BlockGridHeaderBase({
+  prep,
+  expanded,
+  onToggleExpanded,
+  sync,
+}: {
+  prep: PreparedBlock;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  sync: HScrollSync;
+}) {
+  const Chevron = expanded ? ChevronUp : ChevronDown;
+  const axisBg = (m: AxisMeta) => {
+    const i = m.soPN ? prep.colorIdx.get(m.soPN) : undefined;
+    return i == null ? fp.axisNone : fp.axisPalette[i % fp.axisPalette.length];
+  };
+  const labels = expanded ? [...DETAIL_ROWS.map((r) => r.label), "VIEW"] : [];
+  return (
+    <View style={styles.headCard}>
+      <Text variant="subhead" style={styles.title}>
+        {prep.name}
+      </Text>
+      <View style={styles.row}>
+        <View style={styles.floorCol}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? "Thu gọn thông tin trục" : "Xem diện tích, hướng, số phòng ngủ, view của trục"}
+            onPress={onToggleExpanded}
+            style={[styles.leftCell, styles.axisHead, { height: AXIS_H }]}
+          >
+            <Text variant="label" color={fp.axisText} allowFontScaling={false}>
+              Trục
+            </Text>
+            <Chevron size={12} color={fp.axisText} />
+          </Pressable>
+          {labels.map((label) => (
+            <View key={label} style={[styles.leftCell, styles.axisHead, { height: DETAIL_H }]}>
+              <Text variant="label" weight="medium" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling={false}>
+                {label}
+              </Text>
+            </View>
+          ))}
+        </View>
+        <ScrollView {...sync.props("h")} style={styles.flex}>
+          <View>
+            <View style={styles.row}>
+              {prep.locations.map((loc: any, i: number) => {
+                const m = prep.metas[i];
+                return (
+                  <View key={loc.maVT} style={[styles.cell, styles.axisCell, { height: AXIS_H, backgroundColor: axisBg(m) }]}>
+                    <Text variant="label" color={fp.axisText} numberOfLines={1} allowFontScaling={false}>
+                      {axisLabel(loc.tenVT || loc.maVT)}
+                    </Text>
+                    {m.soPN ? (
+                      <Text variant="label" weight="regular" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} allowFontScaling={false} style={styles.axisSub}>
+                        {m.soPN}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+            {expanded
+              ? DETAIL_ROWS.map((r) => (
+                  <View key={r.key} style={styles.row}>
+                    {prep.locations.map((loc: any, i: number) => (
+                      <View key={loc.maVT} style={[styles.cell, styles.detailCell]}>
+                        <Text variant="label" weight="regular" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} allowFontScaling={false}>
+                          {prep.metas[i][r.key] || "—"}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ))
+              : null}
+            {expanded ? (
+              <View style={styles.row}>
+                {mergeRuns(prep.metas.map((m) => m.view)).map((run, i) => (
+                  <View key={`v-${i}`} style={[styles.cell, styles.detailCell, { width: CELL_W * run.span }]}>
+                    <Text variant="label" weight="regular" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} allowFontScaling={false}>
+                      {run.value || "—"}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+/** Phần THÂN của 1 tòa (các tầng + căn chưa xếp) */
+function BlockGridBodyBase({
+  prep,
   localChange,
   handlePressProduct,
   getHexColor,
   valueMode,
-  expanded,
-  onToggleExpanded,
+  sync,
 }: {
-  block: any;
+  prep: PreparedBlock;
   localChange: any;
   handlePressProduct: (id: string) => void;
   getHexColor: (n: any) => string;
   valueMode: CellValueMode;
-  expanded: boolean;
-  onToggleExpanded: () => void;
-}) => {
-  const rawBlock = block?.rawBlock;
-
-  const { locations, unplaced, groups, colorIdx } = useMemo(() => {
-    const fl = sortFloors((rawBlock?.floor || []).map((f: any) => ({ ...f, detailFloor: f.detailFloor || [] })));
-    const loc: any[] = rawBlock?.location || [];
-    const cellAt = (floor: any, i: number) => {
-      const vt = loc[i]?.maVT;
-      return vt == null ? undefined : floor.detailFloor.find((d: any) => d.MaVT != null && String(d.MaVT) === String(vt));
-    };
-    const gr = buildHeaderGroups(fl, loc.length, (floor: any, i: number) => axisMetaOf(cellAt(floor, i)));
-    return {
-      locations: loc,
-      unplaced: (rawBlock?.unplaced || []) as any[],
-      groups: gr,
-      colorIdx: loaiCanIndex(gr.flatMap((g) => g.metas.map((m) => m.loaiCan))),
-    };
-  }, [rawBlock]);
-
-  if (!rawBlock) return null;
-
+  sync: HScrollSync;
+}) {
   const unitColor = (unit: any): string =>
     unit.ColorTT ||
     (typeof unit.MauNen === "string" && unit.MauNen.startsWith("#") ? unit.MauNen : getHexColor(unit.MauNen)) ||
     colors.surfaceMuted;
-
-  const axisBg = (m: AxisMeta) => {
-    const i = m.loaiCan ? colorIdx.get(m.loaiCan) : undefined;
-    return i == null ? fp.axisNone : fp.axisPalette[i % fp.axisPalette.length];
-  };
-
-  const cellOf = (floor: any, loc: any) =>
-    floor.detailFloor.find((d: any) => d.MaVT != null && String(d.MaVT) === String(loc.maVT));
 
   const renderUnit = (unit: any, key: string, changed = false) => {
     const bg = unitColor(unit);
@@ -105,16 +250,7 @@ const BlockGrid = ({
         style={({ pressed }) => [styles.cell, { backgroundColor: bg, opacity: pressed ? 0.75 : 1 }, changed ? styles.changed : null]}
       >
         {label ? (
-          <Text
-            variant="label"
-            numeric
-            color={statusTextColorOf(bg)}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-            allowFontScaling={false}
-            style={styles.cellText}
-          >
+          <Text variant="label" numeric color={statusTextColorOf(bg)} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling={false} style={styles.cellText}>
             {label}
           </Text>
         ) : null}
@@ -122,112 +258,28 @@ const BlockGrid = ({
     );
   };
 
-  const Chevron = expanded ? ChevronUp : ChevronDown;
-
   return (
-    <Card padding={space.xs}>
-      <Text variant="subhead" style={styles.title}>
-        {block.name}
-      </Text>
-
+    <View style={styles.bodyCard}>
       <View style={styles.row}>
-        {/* Cột trái cố định: "Trục" + nhãn chi tiết + nhãn tầng của từng khối */}
         <View style={styles.floorCol}>
-          {groups.map((g, gi) => (
-            <View key={`l-${gi}`}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={expanded ? "Thu gọn thông tin trục" : "Xem diện tích, hướng, loại căn, view của trục"}
-                onPress={onToggleExpanded}
-                style={[styles.leftCell, styles.axisHead, { height: AXIS_H }]}
-              >
-                <Text variant="label" color={fp.axisText} allowFontScaling={false}>
-                  Trục
-                </Text>
-                <Chevron size={12} color={fp.axisText} />
-              </Pressable>
-              {expanded
-                ? [...DETAIL_ROWS.map((r) => r.label), "VIEW"].map((label) => (
-                    <View key={label} style={[styles.leftCell, styles.axisHead, { height: DETAIL_H }]}>
-                      <Text variant="label" weight="medium" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling={false}>
-                        {label}
-                      </Text>
-                    </View>
-                  ))
-                : null}
-              {g.floors.map((floor: any) => (
-                <View key={floor.maTang} style={[styles.leftCell, styles.floorCell]}>
-                  <Text variant="label" color={fp.floorText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling={false}>
-                    {floorLabel(floor.tenTang)}
-                  </Text>
-                </View>
-              ))}
+          {prep.floors.map((floor: any) => (
+            <View key={floor.maTang} style={[styles.leftCell, styles.floorCell]}>
+              <Text variant="label" color={fp.floorText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling={false}>
+                {floorLabel(floor.tenTang)}
+              </Text>
             </View>
           ))}
         </View>
-
-        {/* Phần trục (cuộn ngang) */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.flex}>
+        <ScrollView {...sync.props("b")} style={styles.flex}>
           <View>
-            {groups.map((g, gi) => (
-              <View key={`r-${gi}`}>
-                {/* Dòng Trục: số trục + loại căn */}
-                <View style={styles.row}>
-                  {locations.map((loc: any, i: number) => {
-                    const m = g.metas[i];
-                    return (
-                      <View key={loc.maVT} style={[styles.cell, styles.axisCell, { height: AXIS_H, backgroundColor: axisBg(m) }]}>
-                        <Text variant="label" color={fp.axisText} numberOfLines={1} allowFontScaling={false}>
-                          {axisLabel(loc.tenVT || loc.maVT)}
-                        </Text>
-                        {m.loaiCan ? (
-                          <Text variant="label" weight="regular" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} allowFontScaling={false} style={styles.axisSub}>
-                            {m.loaiCan}
-                          </Text>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </View>
-
-                {/* Chi tiết trục */}
-                {expanded
-                  ? DETAIL_ROWS.map((r) => (
-                      <View key={r.key} style={styles.row}>
-                        {locations.map((loc: any, i: number) => (
-                          <View key={loc.maVT} style={[styles.cell, styles.detailCell]}>
-                            <Text variant="label" weight="regular" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} allowFontScaling={false}>
-                              {g.metas[i][r.key] || "—"}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-                    ))
-                  : null}
-                {expanded ? (
-                  <View style={styles.row}>
-                    {mergeRuns(g.metas.map((m) => m.view)).map((run, i) => (
-                      <View key={`v-${i}`} style={[styles.cell, styles.detailCell, { width: CELL_W * run.span }]}>
-                        <Text variant="label" weight="regular" color={fp.axisText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} allowFontScaling={false}>
-                          {run.value || "—"}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-
-                {/* Các tầng của khối */}
-                {g.floors.map((floor: any) => (
-                  <View key={floor.maTang} style={styles.row}>
-                    {locations.map((loc: any) => {
-                      const unit = cellOf(floor, loc);
-                      if (!unit) return <View key={`${floor.maTang}-${loc.maVT}`} style={[styles.cell, styles.empty]} />;
-                      const changed =
-                        String(localChange?.MaTang) === String(floor.maTang) && String(localChange?.MaVT) === String(loc.maVT);
-                      return renderUnit(unit, `${floor.maTang}-${loc.maVT}`, changed);
-                    })}
-                  </View>
-                ))}
+            {prep.floors.map((floor: any) => (
+              <View key={floor.maTang} style={styles.row}>
+                {prep.locations.map((loc: any) => {
+                  const unit = cellIn(floor, loc.maVT);
+                  if (!unit) return <View key={`${floor.maTang}-${loc.maVT}`} style={[styles.cell, styles.empty]} />;
+                  const changed = String(localChange?.MaTang) === String(floor.maTang) && String(localChange?.MaVT) === String(loc.maVT);
+                  return renderUnit(unit, `${floor.maTang}-${loc.maVT}`, changed);
+                })}
               </View>
             ))}
           </View>
@@ -235,13 +287,13 @@ const BlockGrid = ({
       </View>
 
       {/* Căn chưa có tầng / vị trí trong danh mục: không đặt được vào bảng nhưng vẫn bấm xem được (luôn hiện mã căn) */}
-      {unplaced.length ? (
+      {prep.unplaced.length ? (
         <View style={styles.unplaced}>
           <Text variant="label" color="textTertiary">
             Chưa xếp tầng / vị trí
           </Text>
           <View style={styles.wrap}>
-            {unplaced.map((unit: any) => (
+            {prep.unplaced.map((unit: any) => (
               <Pressable
                 key={String(unit.ID ?? unit.MaSP)}
                 accessibilityRole="button"
@@ -257,14 +309,38 @@ const BlockGrid = ({
           </View>
         </View>
       ) : null}
-    </Card>
+    </View>
   );
-};
+}
 
-export default memo(BlockGrid);
+export const BlockGridHeader = memo(BlockGridHeaderBase);
+export const BlockGridBody = memo(BlockGridBodyBase);
 
 const styles = StyleSheet.create({
-  // Bảng sát mép (user 05-12: "viền hai bên dư nhiều quá") — thẻ chỉ lề 4, tên tòa tự lùi vào cho dễ đọc
+  // Một tòa = thẻ chia đôi: nửa trên (tiêu đề, dính) + nửa dưới (thân); sát mép (lề 4) để xem được nhiều trục
+  headCard: {
+    marginHorizontal: space.sm,
+    marginTop: space.md,
+    paddingTop: space.xs,
+    paddingHorizontal: space.xs,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: colors.border,
+  },
+  bodyCard: {
+    marginHorizontal: space.sm,
+    paddingHorizontal: space.xs,
+    paddingBottom: space.xs,
+    backgroundColor: colors.surface,
+    borderBottomLeftRadius: radius.lg,
+    borderBottomRightRadius: radius.lg,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: colors.border,
+  },
   title: { marginBottom: space.sm, marginTop: space.xs, paddingHorizontal: space.sm },
   flex: { flex: 1 },
   row: { flexDirection: "row" },

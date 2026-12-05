@@ -18,7 +18,7 @@ import {
   FilterSection,
   FilterToggleButton,
 } from "@/components/FilterPanel";
-import BlockGrid from "@/components/product/BlockGrid";
+import { BlockGridBody, BlockGridHeader, HScrollSync, prepareBlock, type PreparedBlock } from "@/components/product/BlockGrid";
 import { OverviewView } from "@/components/product/OverviewView";
 import { ProductListItem } from "@/components/product/ProductListItem";
 import {
@@ -125,6 +125,17 @@ export default function ProductsScreen({
   const trangThaiRef = useRef<any[]>([]);
   trangThaiRef.current = TrangThai;
   const [dataGrid, setDataGrid] = useState<any[]>([]);
+  // BẢNG HÀNG đợt 3: mỗi tòa = phần tiêu đề (dính) + phần thân, cuộn ngang cùng nhau (HScrollSync theo mã khu)
+  const preparedGrid = useMemo(() => dataGrid.map(prepareBlock).filter(Boolean) as PreparedBlock[], [dataGrid]);
+  const gridSyncs = useRef(new Map<string, HScrollSync>());
+  const syncOf = (key: string) => {
+    let s = gridSyncs.current.get(key);
+    if (!s) {
+      s = new HScrollSync();
+      gridSyncs.current.set(key, s);
+    }
+    return s;
+  };
   const [loading, setLoading] = useState(false);
   // Tổng số căn theo bộ lọc hiện tại (máy chủ trả total) — hiện trên danh sách, chế độ Danh sách
   const [listTotal, setListTotal] = useState<number | null>(null);
@@ -812,31 +823,40 @@ export default function ProductsScreen({
           />
         ) : (
           <ScrollView
-            stickyHeaderIndices={[0]}
+            // Lưới: tiêu đề từng tòa là con trực tiếp ⇒ dính trên khi cuộn (sếp 05-12 tối); tiêu đề tòa sau đẩy tiêu đề trước lên
+            stickyHeaderIndices={viewMode === "grid" && preparedGrid.length ? [0, ...preparedGrid.map((_, i) => 1 + 2 * i)] : [0]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerStyle={bottomPad}
           >
             {listHeader}
-            <View style={[styles.body, viewMode === "grid" ? styles.bodyGrid : null]}>
-              {viewMode === "grid" ? (
-                dataGrid?.length ? (
-                  dataGrid.map((block) => (
-                    <BlockGrid
-                      key={block.rawBlock?.maKhu}
-                      block={block}
-                      localChange={localChange}
-                      handlePressProduct={handlePressProduct}
-                      getHexColor={getHexColor}
-                      valueMode={cellValueMode}
-                      expanded={axisExpanded}
-                      onToggleExpanded={toggleAxisExpanded}
-                    />
-                  ))
-                ) : (
-                  <EmptyState title="Chưa có sơ đồ căn" description="Dự án/khu đang chọn chưa có dữ liệu lưới." />
-                )
+            {viewMode === "grid" ? (
+              preparedGrid.length ? (
+                preparedGrid.flatMap((p) => [
+                  <BlockGridHeader
+                    key={`h-${p.key}`}
+                    prep={p}
+                    expanded={axisExpanded}
+                    onToggleExpanded={toggleAxisExpanded}
+                    sync={syncOf(p.key)}
+                  />,
+                  <BlockGridBody
+                    key={`b-${p.key}`}
+                    prep={p}
+                    localChange={localChange}
+                    handlePressProduct={handlePressProduct}
+                    getHexColor={getHexColor}
+                    valueMode={cellValueMode}
+                    sync={syncOf(p.key)}
+                  />,
+                ])
               ) : (
+                <View style={styles.body}>
+                  <EmptyState title="Chưa có sơ đồ căn" description="Dự án/khu đang chọn chưa có dữ liệu lưới." />
+                </View>
+              )
+            ) : (
+              <View style={styles.body}>
                 <OverviewView
                   dataGrid={dataGrid}
                   catalog={TrangThai}
@@ -844,8 +864,8 @@ export default function ProductsScreen({
                   onSelect={setSelectedOverviewStatus}
                   onPressUnit={handlePressProduct}
                 />
-              )}
-            </View>
+              </View>
+            )}
           </ScrollView>
         )}
       </Screen>
@@ -884,8 +904,6 @@ const styles = StyleSheet.create({
   headerStack: { gap: space.lg },
   valueModes: { flexDirection: "row", gap: space.sm },
   body: { paddingHorizontal: space.xl, paddingTop: space.sm, gap: space.md },
-  // Lưới bảng hàng: lề màn 8 (thay 20) để xem được nhiều trục hơn
-  bodyGrid: { paddingHorizontal: space.sm },
   separator: { height: space.sm + 2 },
   footer: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: space.sm, paddingVertical: space.lg },
   legendRow: {

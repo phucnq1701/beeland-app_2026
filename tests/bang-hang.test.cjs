@@ -5,35 +5,35 @@ const { loadTs } = require("./helpers/loadTs.cjs");
 
 const deq = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
 const lib = loadTs("lib/bangHang.ts");
-const m = (loaiCan, dt = "78,6", huongBC = "Tây Nam", view = "NGK") => ({ loaiCan, dt, huongBC, view });
-const E = { loaiCan: "", dt: "", huongBC: "", view: "" };
-const groupsOf = (layout, n) => lib.buildHeaderGroups(Object.keys(layout), n, (f, i) => layout[f][i]);
+const m = (soPN, dt = "78,6", huongBC = "Tây Nam", view = "NGK") => ({ soPN, dt, huongBC, view });
+const E = { soPN: "", dt: "", huongBC: "", view: "" };
+const metasOf = (layout, n) => lib.headerMetas(Object.keys(layout), n, (f, i) => layout[f][i]);
 
-test("khối tiêu đề: tầng liền nhau cùng cấu hình chung khối, đổi cấu hình ⇒ khối mới (02 riêng, 03–05 chung)", () => {
-  const g = groupsOf({ "02": [m("1PN"), m("2N2VS")], "03": [m("1PN"), m("Studio")], "04": [m("1PN"), m("Studio")], "05": [m("1PN"), m("Studio")] }, 2);
-  deq(g.map((x) => x.floors), [["02"], ["03", "04", "05"]]);
+test("tiêu đề trục DUY NHẤT (sếp 05-12 tối): mỗi trục lấy giá trị phổ biến nhất qua các tầng, từng thuộc tính", () => {
+  const [a] = metasOf({ "02": [m("Studio", "34,4")], "03": [m("1 PN", "45,3")], "04": [m("1 PN", "45,3")], "14": [m("1 PN", "45")] }, 1);
+  deq(a, m("1 PN", "45,3"));
 });
 
-test("khối tiêu đề: so từng thuộc tính — căn thiếu loại căn / hướng / view hay ô trống không tách khối; tiêu đề bổ sung từ tầng sau", () => {
-  const g = groupsOf({ "21": [{ ...E, dt: "57,7" }, E], "22": [m("2PN", "57,7"), m("Duplex")] }, 2);
-  assert.equal(g.length, 1);
-  deq(g[0].metas.map((x) => x.loaiCan), ["2PN", "Duplex"]);
-  assert.equal(groupsOf({ "03": [m("1PN", "45,3")], "04": [m("1PN", "45,1")] }, 1).length, 2);
+test("tiêu đề: bằng nhau ⇒ giá trị gặp trước; ô trống / thiếu thuộc tính không tính; trục không có căn ⇒ trống", () => {
+  const [a, b] = metasOf({ "03": [m("2 PN"), E], "04": [m("3 PN"), E], "05": [{ ...E, dt: "57,7" }, E] }, 2);
+  assert.equal(a.soPN, "2 PN");
+  assert.equal(a.dt, "78,6");
+  deq(b, E);
 });
 
-test("thuộc tính trục từ ô căn buildGrid; DT kiểu Việt Nam 1 số lẻ", () => {
-  deq(lib.axisMetaOf({ TenLoaiCanHo: "2N2VS", DTThongThuy: 78.6, TenHuongBC: "Tây Nam", TenView: "NGK" }), m("2N2VS"));
+test("thuộc tính trục từ ô căn buildGrid: số PN = danh mục Số PN (TenLoaiPN); DT kiểu Việt Nam 1 số lẻ", () => {
+  deq(lib.axisMetaOf({ TenLoaiPN: "2 PN", TenLoaiCanHo: "2N2VS", DTThongThuy: 78.6, TenHuongBC: "Tây Nam", TenView: "NGK" }), m("2 PN"));
   assert.equal(lib.fmtArea(45), "45");
   assert.equal(lib.fmtArea(102.94), "102,9");
   assert.equal(lib.fmtArea(null), "");
   deq(lib.axisMetaOf(undefined), E);
 });
 
-test("VIEW gộp ô liền nhau cùng giá trị; màu loại căn theo thứ tự xuất hiện", () => {
+test("VIEW gộp ô liền nhau cùng giá trị; màu số PN theo thứ tự xuất hiện", () => {
   deq(lib.mergeRuns(["NGK", "NGK", "NK", "NGK"]), [{ value: "NGK", span: 2 }, { value: "NK", span: 1 }, { value: "NGK", span: 1 }]);
-  const idx = lib.loaiCanIndex(["", "1PN", "2PN", "1PN"]);
-  assert.equal(idx.get("1PN"), 0);
-  assert.equal(idx.get("2PN"), 1);
+  const idx = lib.valueIndex(["", "1 PN", "2 PN", "1 PN"]);
+  assert.equal(idx.get("1 PN"), 0);
+  assert.equal(idx.get("2 PN"), 1);
   assert.equal(idx.size, 2);
 });
 

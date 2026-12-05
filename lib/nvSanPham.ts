@@ -272,6 +272,8 @@ export function buildGrid(r: any) {
       DGGomVAT: c.dg_gom_vat ?? null,
       DonGiaDaVAT: c.don_gia_da_vat ?? null,
       TenLoaiCanHo: c.loai_can || "",
+      // Số PN (05-12 tối, sếp): tiêu đề trục bảng hàng hiện tên danh mục Số PN (fn_nv_app_so_do.so_pn)
+      TenLoaiPN: c.so_pn || "",
       TenHuongBC: c.huong_bc || "",
       TenView: c.view || "",
       // BẢNG HÀNG giá (05-12 tối): giá BẢNG GIÁ ĐANG ÁP DỤNG của căn (cùng lõi chi tiết căn); null ⇒ ô dùng giá trên căn
