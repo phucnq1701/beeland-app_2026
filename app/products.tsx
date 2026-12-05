@@ -818,7 +818,7 @@ export default function ProductsScreen({
             contentContainerStyle={bottomPad}
           >
             {listHeader}
-            <View style={styles.body}>
+            <View style={[styles.body, viewMode === "grid" ? styles.bodyGrid : null]}>
               {viewMode === "grid" ? (
                 dataGrid?.length ? (
                   dataGrid.map((block) => (
@@ -884,6 +884,8 @@ const styles = StyleSheet.create({
   headerStack: { gap: space.lg },
   valueModes: { flexDirection: "row", gap: space.sm },
   body: { paddingHorizontal: space.xl, paddingTop: space.sm, gap: space.md },
+  // Lưới bảng hàng: lề màn 8 (thay 20) để xem được nhiều trục hơn
+  bodyGrid: { paddingHorizontal: space.sm },
   separator: { height: space.sm + 2 },
   footer: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: space.sm, paddingVertical: space.lg },
   legendRow: {

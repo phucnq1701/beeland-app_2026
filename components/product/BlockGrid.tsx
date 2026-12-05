@@ -125,7 +125,7 @@ const BlockGrid = ({
   const Chevron = expanded ? ChevronUp : ChevronDown;
 
   return (
-    <Card>
+    <Card padding={space.xs}>
       <Text variant="subhead" style={styles.title}>
         {block.name}
       </Text>
@@ -264,7 +264,8 @@ const BlockGrid = ({
 export default memo(BlockGrid);
 
 const styles = StyleSheet.create({
-  title: { marginBottom: space.sm },
+  // Bảng sát mép (user 05-12: "viền hai bên dư nhiều quá") — thẻ chỉ lề 4, tên tòa tự lùi vào cho dễ đọc
+  title: { marginBottom: space.sm, marginTop: space.xs, paddingHorizontal: space.sm },
   flex: { flex: 1 },
   row: { flexDirection: "row" },
   floorCol: { width: FLOOR_W },
@@ -299,6 +300,8 @@ const styles = StyleSheet.create({
     gap: space.xs,
     marginTop: space.sm,
     paddingTop: space.sm,
+    paddingHorizontal: space.xs,
+    paddingBottom: space.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
