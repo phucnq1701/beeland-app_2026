@@ -46,24 +46,24 @@ test("tầng nhỏ lên trên (12 < 12A < 14), nhãn tầng / trục gọn", () 
   assert.equal(lib.axisLabel("05A"), "05A");
 });
 
-test("chữ trong ô: giá triệu / đơn giá m² chỉ căn Mở bán, mã căn mọi căn", () => {
+test("chữ trong ô: giá triệu / đơn giá m² / mã căn — mọi căn (06-12)", () => {
   const cell = { KyHieu: "SA-21-03", GiaBan: 12_867_000_000, DTThongThuy: 182.9, DGGomVAT: 70_350_000 };
-  assert.equal(lib.cellValueText(cell, "price", true), "12.867");
-  assert.equal(lib.cellValueText(cell, "price", false), "");
-  assert.equal(lib.cellValueText(cell, "unitPrice", true), "70,4");
-  assert.equal(lib.cellValueText({ ...cell, DGGomVAT: null }, "unitPrice", true), "70,3"); // 12.867 tỷ ÷ 182,9 m² = 70,349…
-  assert.equal(lib.cellValueText(cell, "code", false), "SA-21-03");
-  assert.equal(lib.cellValueText({ GiaBan: null }, "price", true), "");
+  assert.equal(lib.cellValueText(cell, "price"), "12.867");
+  assert.equal(lib.cellValueText(cell, "price"), "12.867"); // 06-12: căn không Mở bán vẫn ghi giá
+  assert.equal(lib.cellValueText(cell, "unitPrice"), "70,4");
+  assert.equal(lib.cellValueText({ ...cell, DGGomVAT: null }, "unitPrice"), "70,3"); // 12.867 tỷ ÷ 182,9 m² = 70,349…
+  assert.equal(lib.cellValueText(cell, "code"), "SA-21-03");
+  assert.equal(lib.cellValueText({ GiaBan: null }, "price"), "");
   assert.ok(lib.isCellValueMode("unitPrice") && !lib.isCellValueMode("x"));
 });
 
 test("giá bảng giá đang áp dụng (fn_nv_app_so_do bg_*) ưu tiên hơn giá trên căn; không có ⇒ giá trên căn", () => {
   const cell = { KyHieu: "C7-0901", GiaBan: null, DGGomVAT: null, DTThongThuy: 77.69, BgTongGomVAT: 8_752_779_017, BgDonGiaGomVAT: 112_662_878 };
-  assert.equal(lib.cellValueText(cell, "price", true), "8.753");
-  assert.equal(lib.cellValueText(cell, "unitPrice", true), "112,7");
+  assert.equal(lib.cellValueText(cell, "price"), "8.753");
+  assert.equal(lib.cellValueText(cell, "unitPrice"), "112,7");
   // bảng giá thiếu đơn giá ⇒ tổng bảng giá ÷ DT, KHÔNG lấy đơn giá trên căn (khác nguồn)
-  assert.equal(lib.cellValueText({ ...cell, BgDonGiaGomVAT: null, DGGomVAT: 99_000_000 }, "unitPrice", true), "112,7");
+  assert.equal(lib.cellValueText({ ...cell, BgDonGiaGomVAT: null, DGGomVAT: 99_000_000 }, "unitPrice"), "112,7");
   // không có trong bảng giá ⇒ giá trên căn
-  assert.equal(lib.cellValueText({ GiaBan: 2_675_000_000, BgTongGomVAT: null }, "price", true), "2.675");
-  assert.equal(lib.cellValueText({ GiaBan: null, BgTongGomVAT: null }, "price", true), "");
+  assert.equal(lib.cellValueText({ GiaBan: 2_675_000_000, BgTongGomVAT: null }, "price"), "2.675");
+  assert.equal(lib.cellValueText({ GiaBan: null, BgTongGomVAT: null }, "price"), "");
 });

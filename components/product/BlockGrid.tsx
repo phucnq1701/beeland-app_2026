@@ -16,7 +16,6 @@ import {
   type AxisMeta,
   type CellValueMode,
 } from "@/lib/bangHang";
-import { webUnitStatus } from "@/lib/productStatus";
 import { colors, radius, space } from "@/theme";
 
 /** Kích thước bảng hàng (ô liền nhau, kẻ mảnh trắng) */
@@ -40,7 +39,8 @@ const DETAIL_ROWS: { key: keyof AxisMeta; label: string }[] = [
  *    màn Sản phẩm đặt <BlockGridHeader> và <BlockGridBody> là con trực tiếp của ScrollView trang (stickyHeaderIndices),
  *    hai phần cuộn NGANG cùng nhau qua HScrollSync.
  *  - Cột tầng đứng yên bên trái (tầng nhỏ ở trên); bấm "Trục" mở DT.TT / H.BC / SỐ PN / VIEW.
- *  - Ô: màu trạng thái từ dữ liệu (ColorTT / MauNen); chữ theo `valueMode` (giá / đơn giá chỉ căn Mở bán).
+ *  - Ô: màu trạng thái từ dữ liệu (ColorTT / MauNen); chữ theo `valueMode` — giá / đơn giá niêm yết bảng giá ở MỌI ô (06-12),
+ *    chữ trắng / đậm tự theo màu nền (statusTextColorOf).
  */
 
 /** Dữ liệu vẽ 1 tòa — tính 1 lần mỗi khi lưới đổi (pure) */
@@ -239,8 +239,7 @@ function BlockGridBodyBase({
 
   const renderUnit = (unit: any, key: string, changed = false) => {
     const bg = unitColor(unit);
-    const open = webUnitStatus({ TenTT: unit.TenTT, MaTT: unit.MaTT }) === "available";
-    const label = cellValueText(unit, valueMode, open);
+    const label = cellValueText(unit, valueMode);
     return (
       <Pressable
         key={key}

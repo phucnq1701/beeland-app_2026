@@ -5,7 +5,8 @@
  *  - Bấm "Trục" mở DT.TT / H.BC / SỐ PN / VIEW (VIEW gộp ô các trục liền nhau cùng view).
  *  - 05-12 tối (sếp): MỘT tiêu đề duy nhất trên cùng, dính khi cuộn; trục đổi thuộc tính giữa các tầng ⇒ lấy giá trị phổ biến nhất.
  *  - Tầng nhỏ ở trên (như web sortFloors).
- *  - Chữ trong ô: Tổng giá gồm VAT (triệu) / Đơn giá gồm VAT/m² (triệu) — chỉ căn Mở bán — hoặc Mã căn (mọi căn).
+ *  - Chữ trong ô: Tổng giá gồm VAT (triệu) / Đơn giá gồm VAT/m² (triệu) / Mã căn — MỌI căn (06-12 sếp "bôi màu không thấy chữ";
+ *    căn đã booking / cọc / HĐMB vẫn ghi giá NIÊM YẾT bảng giá đang áp dụng, không phải giá chốt). Trước 06-12: giá chỉ ở căn Mở bán.
  *  - Giá ưu tiên BẢNG GIÁ ĐANG ÁP DỤNG của căn (BgTongGomVAT / BgDonGiaGomVAT — fn_nv_app_so_do, cùng lõi chi tiết căn),
  *    căn không có trong bảng giá ⇒ giá lưu trên căn (GiaBan / DGGomVAT). Web: services/products/floor-plan-prices.
  * File thuần, không import — test nạp trực tiếp (tests/bang-hang.test.cjs).
@@ -150,10 +151,9 @@ export function unitPriceOf(cell: any): number | null {
 /** Nhóm số kiểu Việt Nam (dấu chấm hàng nghìn) — không dùng toLocaleString (Hermes / Android thiếu ICU cho vi-VN) */
 const groupVi = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-/** Chữ trong ô theo chế độ người xem chọn. `open` = căn đang Mở bán (webUnitStatus = available). */
-export function cellValueText(cell: any, mode: CellValueMode, open: boolean): string {
+/** Chữ trong ô theo chế độ người xem chọn — mọi căn (06-12). */
+export function cellValueText(cell: any, mode: CellValueMode): string {
   if (mode === 'code') return txt(cell?.KyHieu);
-  if (!open) return '';
   if (mode === 'price') {
     const n = totalPriceOf(cell);
     return n != null ? groupVi(n / 1_000_000) : '';
